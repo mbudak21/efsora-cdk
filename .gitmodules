@@ -1,0 +1,9 @@
+[submodule "submodules/efsora-worker"]
+	path = submodules/efsora-worker
+	url = https://github.com/mbudak21/efsora-worker
+[submodule "submodules/efsora-frontend"]
+	path = submodules/efsora-frontend
+	url = https://github.com/mbudak21/efsora-frontend
+[submodule "submodules/efsora-backend"]
+	path = submodules/efsora-backend
+	url = https://github.com/mbudak21/efsora-backend
