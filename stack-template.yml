@@ -1,0 +1,565 @@
+---
+Metadata:
+  AWSToolsMetrics:
+    IaC_Generator: "arn:aws:cloudformation:eu-central-1:426529466317:generatedTemplate/e8df2a78-37c0-41e1-850d-c603e9119e24"
+Resources:
+  S3BucketEfsorawebfrontend:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::S3::Bucket"
+    DeletionPolicy: "Delete"
+    Properties:
+      AbacStatus: "Disabled"
+      WebsiteConfiguration:
+        IndexDocument: "index.html"
+      PublicAccessBlockConfiguration:
+        RestrictPublicBuckets: false
+        IgnorePublicAcls: false
+        BlockPublicPolicy: false
+        BlockPublicAcls: false
+      BucketName: "efsora-web-frontend"
+      OwnershipControls:
+        Rules:
+        - ObjectOwnership: "BucketOwnerEnforced"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+        - BucketKeyEnabled: true
+          ServerSideEncryptionByDefault:
+            SSEAlgorithm: "AES256"
+  IAMRoleEcsTaskExecutionRole:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::IAM::Role"
+    DeletionPolicy: "Delete"
+    Properties:
+      Path: "/service-role/"
+      ManagedPolicyArns:
+      - "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      - "arn:aws:iam::aws:policy/AmazonSQSFullAccess"
+      - "arn:aws:iam::aws:policy/AmazonBedrockFullAccess"
+      - "arn:aws:iam::aws:policy/AmazonElasticContainerRegistryPublicReadOnly"
+      - "arn:aws:iam::aws:policy/AWSSecretsManagerClientReadOnlyAccess"
+      - "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+      MaxSessionDuration: 3600
+      RoleName: "ecsTaskExecutionRole"
+      Description: "Allows access to other AWS service resources that are required\
+        \ to run Amazon ECS tasks."
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+        - Condition:
+            StringEquals:
+              aws:SourceAccount: "426529466317"
+            ArnEquals:
+              aws:SourceArn: "arn:aws:ecs:*:426529466317:*"
+          Action: "sts:AssumeRole"
+          Effect: "Allow"
+          Principal:
+            Service: "ecs-tasks.amazonaws.com"
+  IAMRoleRdsmonitoringrole:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::IAM::Role"
+    DeletionPolicy: "Delete"
+    Properties:
+      Path: "/"
+      ManagedPolicyArns:
+      - "arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
+      MaxSessionDuration: 3600
+      RoleName: "rds-monitoring-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+        - Action: "sts:AssumeRole"
+          Effect: "Allow"
+          Principal:
+            Service: "monitoring.rds.amazonaws.com"
+          Sid: ""
+  EC2Subnet:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::EC2::Subnet"
+    DeletionPolicy: "Delete"
+    Properties:
+      MapPublicIpOnLaunch: true
+      EnableDns64: false
+      VpcId:
+        Ref: "EC2VPC"
+      AvailabilityZoneId: "euc1-az3"
+      PrivateDnsNameOptionsOnLaunch:
+        EnableResourceNameDnsARecord: false
+        HostnameType: "ip-name"
+        EnableResourceNameDnsAAAARecord: false
+      CidrBlock: "172.31.32.0/20"
+      Ipv6Native: false
+      Tags: []
+  EC2SecurityGroup:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::EC2::SecurityGroup"
+    DeletionPolicy: "Delete"
+    Properties:
+      GroupDescription: "default VPC security group"
+      GroupName: "default"
+      VpcId:
+        Ref: "EC2VPC"
+      SecurityGroupIngress:
+      - IpProtocol: "tcp"
+        FromPort: 8080
+        SourceSecurityGroupId:
+          Fn::GetAtt:
+          - "EC2VPC"
+          - "DefaultSecurityGroup"
+        ToPort: 8080
+        SourceSecurityGroupOwnerId: "426529466317"
+      - CidrIp: "88.230.162.65/32"
+        IpProtocol: "tcp"
+        FromPort: 5432
+        ToPort: 5432
+      - IpProtocol: "tcp"
+        FromPort: 5432
+        SourceSecurityGroupId: "sg-072b6c935a3f81fde"
+        ToPort: 5432
+        SourceSecurityGroupOwnerId: "426529466317"
+      - IpProtocol: "-1"
+        FromPort: -1
+        SourceSecurityGroupId:
+          Fn::GetAtt:
+          - "EC2VPC"
+          - "DefaultSecurityGroup"
+        ToPort: -1
+        SourceSecurityGroupOwnerId: "426529466317"
+      SecurityGroupEgress:
+      - CidrIp: "0.0.0.0/0"
+        IpProtocol: "-1"
+        FromPort: -1
+        ToPort: -1
+  IAMRoleAWSServiceRoleForECS:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::IAM::Role"
+    DeletionPolicy: "Delete"
+    Properties:
+      Path: "/aws-service-role/ecs.amazonaws.com/"
+      ManagedPolicyArns:
+      - "arn:aws:iam::aws:policy/aws-service-role/AmazonECSServiceRolePolicy"
+      MaxSessionDuration: 3600
+      RoleName: "AWSServiceRoleForECS"
+      Description: "Policy to enable Amazon ECS to manage your EC2 instances and related\
+        \ resources."
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+        - Action: "sts:AssumeRole"
+          Effect: "Allow"
+          Principal:
+            Service: "ecs.amazonaws.com"
+  RDSDBInstance:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::RDS::DBInstance"
+    DeletionPolicy: "Delete"
+    Properties:
+      DatabaseInsightsMode: "standard"
+      StorageEncrypted: true
+      MonitoringRoleArn:
+        Fn::GetAtt:
+        - "IAMRoleRdsmonitoringrole"
+        - "Arn"
+      AssociatedRoles: []
+      Port: "5432"
+      AdditionalStorageVolumes: []
+      ProcessorFeatures: []
+      StorageThroughput: 0
+      PreferredBackupWindow: "22:39-23:09"
+      MonitoringInterval: 0
+      DBParameterGroupName: "default.postgres17"
+      NetworkType: "IPV4"
+      DedicatedLogVolume: false
+      CopyTagsToSnapshot: true
+      MultiAZ: false
+      Engine: "postgres"
+      Tags: []
+      PerformanceInsightsKMSKeyId:
+        Fn::GetAtt:
+        - "KMSKey"
+        - "Arn"
+      EngineLifecycleSupport: "open-source-rds-extended-support-disabled"
+      LicenseModel: "postgresql-license"
+      EngineVersion: "17.6"
+      StorageType: "gp2"
+      KmsKeyId:
+        Fn::GetAtt:
+        - "KMSKey"
+        - "Arn"
+      DBInstanceClass: "db.t4g.micro"
+      AvailabilityZone: "eu-central-1b"
+      OptionGroupName: "default:postgres-17"
+      PreferredMaintenanceWindow: "mon:00:07-mon:00:37"
+      EnablePerformanceInsights: false
+      AutoMinorVersionUpgrade: true
+      DBSubnetGroupName:
+        Ref: "RDSDBSubnetGroupDefaultvpc0c3c51764205c3c8e"
+      DeletionProtection: false
+      DBInstanceIdentifier: "efsora-db"
+      AllocatedStorage: "20"
+      BackupTarget: "region"
+      CACertificateIdentifier: "rds-ca-rsa2048-g1"
+      ManageMasterUserPassword: true
+      MasterUserSecret:
+        KmsKeyId: "arn:aws:kms:eu-central-1:426529466317:key/1d91ce70-d066-43dc-826a-d4b42afbffea"
+      VPCSecurityGroups:
+      - Fn::GetAtt:
+        - "EC2SecurityGroup"
+        - "GroupId"
+      DBSecurityGroups: []
+      MasterUsername: "postgres"
+      MaxAllocatedStorage: 1000
+      EnableIAMDatabaseAuthentication: false
+      PubliclyAccessible: true
+      BackupRetentionPeriod: 1
+      EnableCloudwatchLogsExports: []
+  KMSKey:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::KMS::Key"
+    DeletionPolicy: "Delete"
+    Properties:
+      Origin: "AWS_KMS"
+      MultiRegion: false
+      Description: "Default key that protects my RDS database volumes when no other\
+        \ key is defined"
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+        - Condition:
+            StringEquals:
+              kms:ViaService: "rds.eu-central-1.amazonaws.com"
+              kms:CallerAccount: "426529466317"
+          Resource: "*"
+          Action:
+          - "kms:Encrypt"
+          - "kms:Decrypt"
+          - "kms:ReEncrypt*"
+          - "kms:GenerateDataKey*"
+          - "kms:CreateGrant"
+          - "kms:ListGrants"
+          - "kms:DescribeKey"
+          Effect: "Allow"
+          Principal:
+            AWS: "*"
+          Sid: "Allow access through RDS for all principals in the account that are\
+            \ authorized to use RDS"
+        - Resource: "*"
+          Action:
+          - "kms:Describe*"
+          - "kms:Get*"
+          - "kms:List*"
+          - "kms:RevokeGrant"
+          Effect: "Allow"
+          Principal:
+            AWS: "arn:aws:iam::426529466317:root"
+          Sid: "Allow direct access to key metadata to the account"
+        Id: "auto-rds-2"
+      KeySpec: "SYMMETRIC_DEFAULT"
+      Enabled: true
+      EnableKeyRotation: true
+      KeyUsage: "ENCRYPT_DECRYPT"
+      Tags: []
+  ECSTaskDefinitionTaskdefinitionefsorabackend13:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::ECS::TaskDefinition"
+    DeletionPolicy: "Delete"
+    Properties:
+      TaskRoleArn:
+        Fn::GetAtt:
+        - "IAMRoleEcsTaskExecutionRole"
+        - "Arn"
+      InferenceAccelerators: []
+      Memory: "3072"
+      PlacementConstraints: []
+      Cpu: "1024"
+      RequiresCompatibilities:
+      - "FARGATE"
+      NetworkMode: "awsvpc"
+      ExecutionRoleArn:
+        Fn::GetAtt:
+        - "IAMRoleEcsTaskExecutionRole"
+        - "Arn"
+      RuntimePlatform:
+        OperatingSystemFamily: "LINUX"
+        CpuArchitecture: "X86_64"
+      Volumes: []
+      ContainerDefinitions:
+      - Secrets: []
+        HealthCheck:
+          Command:
+          - "CMD-SHELL"
+          - "curl -f http://localhost:8080/actuator/health || exit 1"
+          Timeout: 5
+          Retries: 3
+          Interval: 30
+          StartPeriod: 50
+        VolumesFrom: []
+        Cpu: 0
+        EntryPoint: []
+        DnsServers: []
+        Image: "426529466317.dkr.ecr.eu-central-1.amazonaws.com/efsora-backend:47b9359a932ea02a01a2ed9fd40aeb8969eaa448"
+        Essential: true
+        LogConfiguration:
+          SecretOptions: []
+          Options:
+            awslogs-group: "/ecs/efsora-backend"
+            awslogs-create-group: "true"
+            awslogs-region: "eu-central-1"
+            awslogs-stream-prefix: "ecs"
+          LogDriver: "awslogs"
+        ResourceRequirements: []
+        EnvironmentFiles: []
+        Name: "springboot"
+        DockerSecurityOptions: []
+        SystemControls: []
+        DnsSearchDomains: []
+        CredentialSpecs: []
+        Ulimits: []
+        ExtraHosts: []
+        MountPoints: []
+        DependsOn: []
+        DockerLabels: {}
+        PortMappings:
+        - ContainerPort: 8080
+          AppProtocol: "http"
+          Protocol: "tcp"
+          HostPort: 8080
+          Name: "springboot-http"
+        Command: []
+        Environment:
+        - Value: "eu-central-1"
+          Name: "AWS_REGION"
+        - Value: "rds!db-59b39a5f-3dad-4719-96a8-4f99a5fba1cf"
+          Name: "AWS_RDS_SECRET"
+        - Value: "http://efsora-web-frontend.s3-website.eu-central-1.amazonaws.com"
+          Name: "AWS_FRONTEND_URL"
+        - Value: "5432"
+          Name: "AWS_RDS_PORT"
+        - Value:
+            Ref: "SQSQueueEfsorasqs"
+          Name: "AWS_SQS_URL"
+        - Value: "efsora-db.chwuyewko7tl.eu-central-1.rds.amazonaws.com"
+          Name: "AWS_RDS_URL"
+        - Value: "postgres"
+          Name: "AWS_RDS_DBNAME"
+        Links: []
+      Family: "efsora-backend"
+      Tags: []
+  EC2VPC:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::EC2::VPC"
+    DeletionPolicy: "Delete"
+    Properties:
+      CidrBlock: "172.31.0.0/16"
+      EnableDnsSupport: true
+      InstanceTenancy: "default"
+      EnableDnsHostnames: true
+      Tags: []
+  EC2SubnetI0:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::EC2::Subnet"
+    DeletionPolicy: "Delete"
+    Properties:
+      MapPublicIpOnLaunch: true
+      EnableDns64: false
+      VpcId:
+        Ref: "EC2VPC"
+      AvailabilityZoneId: "euc1-az2"
+      PrivateDnsNameOptionsOnLaunch:
+        EnableResourceNameDnsARecord: false
+        HostnameType: "ip-name"
+        EnableResourceNameDnsAAAARecord: false
+      CidrBlock: "172.31.16.0/20"
+      Ipv6Native: false
+      Tags: []
+  ElasticLoadBalancingV2TargetGroupTargetgroupefsoraspringtargetgroup0d12f6cf223afee7:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::ElasticLoadBalancingV2::TargetGroup"
+    DeletionPolicy: "Delete"
+    Properties:
+      IpAddressType: "ipv4"
+      HealthCheckIntervalSeconds: 30
+      Matcher:
+        HttpCode: "200"
+      HealthCheckPath: "/actuator/health"
+      Port: 8080
+      Targets:
+      - AvailabilityZone: "eu-central-1b"
+        Port: 8080
+        Id: "172.31.37.52"
+      HealthCheckEnabled: true
+      ProtocolVersion: "HTTP1"
+      UnhealthyThresholdCount: 2
+      HealthCheckTimeoutSeconds: 5
+      Name: "efsora-spring-target-group"
+      VpcId:
+        Ref: "EC2VPC"
+      HealthyThresholdCount: 5
+      HealthCheckProtocol: "HTTP"
+      TargetGroupAttributes:
+      - Value: "lb_cookie"
+        Key: "stickiness.type"
+      - Value: "86400"
+        Key: "stickiness.app_cookie.duration_seconds"
+      - Value: "1"
+        Key: "target_group_health.dns_failover.minimum_healthy_targets.count"
+      - Value: "use_load_balancer_configuration"
+        Key: "load_balancing.cross_zone.enabled"
+      - Value: "86400"
+        Key: "stickiness.lb_cookie.duration_seconds"
+      - Value: "off"
+        Key: "target_group_health.dns_failover.minimum_healthy_targets.percentage"
+      - Value: "false"
+        Key: "stickiness.enabled"
+      - Value: "off"
+        Key: "target_group_health.unhealthy_state_routing.minimum_healthy_targets.percentage"
+      - Value: "0"
+        Key: "slow_start.duration_seconds"
+      - Value: "300"
+        Key: "deregistration_delay.timeout_seconds"
+      - Value: "1"
+        Key: "target_group_health.unhealthy_state_routing.minimum_healthy_targets.count"
+      - Value: "off"
+        Key: "load_balancing.algorithm.anomaly_mitigation"
+      - Value: ""
+        Key: "stickiness.app_cookie.cookie_name"
+      - Value: "round_robin"
+        Key: "load_balancing.algorithm.type"
+      TargetType: "ip"
+      HealthCheckPort: "traffic-port"
+      Protocol: "HTTP"
+      Tags: []
+  EC2SubnetOX:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::EC2::Subnet"
+    DeletionPolicy: "Delete"
+    Properties:
+      MapPublicIpOnLaunch: true
+      EnableDns64: false
+      VpcId:
+        Ref: "EC2VPC"
+      AvailabilityZoneId: "euc1-az1"
+      PrivateDnsNameOptionsOnLaunch:
+        EnableResourceNameDnsARecord: false
+        HostnameType: "ip-name"
+        EnableResourceNameDnsAAAARecord: false
+      CidrBlock: "172.31.0.0/20"
+      Ipv6Native: false
+      Tags: []
+  RDSDBSubnetGroupDefaultvpc0c3c51764205c3c8e:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::RDS::DBSubnetGroup"
+    DeletionPolicy: "Delete"
+    Properties:
+      DBSubnetGroupDescription: "Created from the RDS Management Console"
+      SubnetIds:
+      - Ref: "EC2Subnet"
+      - Ref: "EC2SubnetOX"
+      - Ref: "EC2SubnetI0"
+      DBSubnetGroupName: "default-vpc-0c3c51764205c3c8e"
+  SQSQueueEfsorasqs:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::SQS::Queue"
+    DeletionPolicy: "Delete"
+    Properties:
+      SqsManagedSseEnabled: true
+      ReceiveMessageWaitTimeSeconds: 0
+      DelaySeconds: 0
+      MessageRetentionPeriod: 3600
+      MaximumMessageSize: 1048576
+      VisibilityTimeout: 30
+      QueueName: "efsora-sqs"
+  ECSTaskDefinitionTaskdefinitionefsoraworker6:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::ECS::TaskDefinition"
+    DeletionPolicy: "Delete"
+    Properties:
+      TaskRoleArn:
+        Fn::GetAtt:
+        - "IAMRoleEcsTaskExecutionRole"
+        - "Arn"
+      InferenceAccelerators: []
+      Memory: "3072"
+      PlacementConstraints: []
+      Cpu: "1024"
+      RequiresCompatibilities:
+      - "FARGATE"
+      NetworkMode: "awsvpc"
+      ExecutionRoleArn:
+        Fn::GetAtt:
+        - "IAMRoleEcsTaskExecutionRole"
+        - "Arn"
+      RuntimePlatform:
+        OperatingSystemFamily: "LINUX"
+        CpuArchitecture: "X86_64"
+      Volumes: []
+      ContainerDefinitions:
+      - Secrets: []
+        HealthCheck:
+          Command:
+          - "CMD-SHELL"
+          - "curl -f http://localhost:8080 || exit 1"
+          Timeout: 5
+          Retries: 3
+          Interval: 30
+          StartPeriod: 5
+        VolumesFrom: []
+        Cpu: 0
+        EntryPoint: []
+        DnsServers: []
+        Image: "426529466317.dkr.ecr.eu-central-1.amazonaws.com/efsora-worker:3e2eedd4885dc566b60581ebd5497526f17d0c87"
+        Essential: true
+        LogConfiguration:
+          SecretOptions: []
+          Options:
+            awslogs-group: "/ecs/efsora-worker"
+            awslogs-create-group: "true"
+            awslogs-region: "eu-central-1"
+            awslogs-stream-prefix: "ecs"
+          LogDriver: "awslogs"
+        ResourceRequirements: []
+        EnvironmentFiles: []
+        Name: "python-worker"
+        DockerSecurityOptions: []
+        SystemControls: []
+        DnsSearchDomains: []
+        CredentialSpecs: []
+        Ulimits: []
+        ExtraHosts: []
+        MountPoints: []
+        DependsOn: []
+        DockerLabels: {}
+        PortMappings:
+        - ContainerPort: 8080
+          AppProtocol: "http"
+          Protocol: "tcp"
+          HostPort: 8080
+          Name: "healthcheck-port"
+        Command: []
+        Environment:
+        - Value: "eu-central-1"
+          Name: "AWS_REGION"
+        - Value: "rds!db-59b39a5f-3dad-4719-96a8-4f99a5fba1cf"
+          Name: "AWS_RDS_SECRET"
+        - Value:
+            Ref: "SQSQueueEfsorasqs"
+          Name: "AWS_SQS_URL"
+        - Value: "efsora-db.chwuyewko7tl.eu-central-1.rds.amazonaws.com"
+          Name: "AWS_RDS_URL"
+        Links: []
+      Family: "efsora-worker"
+      Tags: []
+  S3BucketPolicyEfsorawebfrontend:
+    UpdateReplacePolicy: "Retain"
+    Type: "AWS::S3::BucketPolicy"
+    DeletionPolicy: "Delete"
+    Properties:
+      Bucket:
+        Ref: "S3BucketEfsorawebfrontend"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+        - Resource: "arn:aws:s3:::efsora-web-frontend/*"
+          Action: "s3:GetObject"
+          Effect: "Allow"
+          Principal: "*"
+          Sid: "PublicReadGetObject"

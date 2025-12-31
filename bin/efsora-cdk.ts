@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib/core';
 import { EfsoraCdkStack } from '../lib/efsora-cdk-stack';
+import { FrontendStack } from '../lib/frontend-stack';
+import { NetworkingStack } from '../lib/networking-stack';
+import { DataStack } from '../lib/data-stack';
+import { WorkerStack } from '../lib/worker-stack';
 
 const app = new cdk.App();
-new EfsoraCdkStack(app, 'EfsoraCdkStack', {
-  /* If you don't specify 'env', this stack will be environment-agnostic.
-   * Account/Region-dependent features and context lookups will not work,
-   * but a single synthesized template can be deployed anywhere. */
 
-  /* Uncomment the next line to specialize this stack for the AWS Account
-   * and Region that are implied by the current CLI configuration. */
-  // env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION },
+new FrontendStack(app, 'FrontendStack', {
+ env: {
+  account: '426529466317',
+  region: 'eu-central-1'
+ }
+})
 
-  /* Uncomment the next line if you know exactly what Account and Region you
-   * want to deploy the stack to. */
-  // env: { account: '123456789012', region: 'us-east-1' },
+const network = new NetworkingStack(app, 'NetworkingStack');
 
-  /* For more information, see https://docs.aws.amazon.com/cdk/latest/guide/environments.html */
-});
+const data = new DataStack(app, 'DataStack', {
+ vpc: network.vpc
+})
+
+new WorkerStack(app, 'WorkerStack', {
+ vpc: network.vpc,
+ database: data.database,
+ queue: data.queue
+})
