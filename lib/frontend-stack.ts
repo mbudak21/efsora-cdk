@@ -2,14 +2,22 @@ import * as cdk from 'aws-cdk-lib';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as path from 'path';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import { execSync } from 'child_process';
 import { Construct } from 'constructs';
 
+interface FrontendStackProps extends cdk.StackProps {
+  readonly apiUrl: string;
+}
 
 export class FrontendStack extends cdk.Stack {
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+
+  public readonly bucketWebsiteUrl: String;
+  
+  constructor(scope: Construct, id: string, props?: FrontendStackProps) {
     super(scope, id, props);
 
+    // 1. Initial Bucket Creation
     const bucket = new s3.Bucket(this, 'EfsoraWebFrontend', {
       bucketName: 'efsora-web-frontend',
       
@@ -36,36 +44,55 @@ export class FrontendStack extends cdk.Stack {
       
       // Removal policy (adjust as needed)
       removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true
     });
 
-    // --- NEW: BUILD AND DEPLOY LOGIC ---
+    bucket.addToResourcePolicy(new iam.PolicyStatement({
+      actions: ['s3:GetObject'],
+      resources: [bucket.arnForObjects('*')],
+      principals: [new iam.AnyPrincipal()],
+    }));
+
+
+    // 2. Website Build
+    const frontendPath = path.resolve(__dirname, '../submodules/efsora-frontend'); // Absolute path
+
     new s3deploy.BucketDeployment(this, 'DeployWebsite', {
       sources: [
-        s3deploy.Source.asset(path.join(__dirname, '../submodules/efsora-frontend'), {
+        s3deploy.Source.asset(frontendPath, {
           bundling: {
             image: cdk.DockerImage.fromRegistry('node:20-slim'),
-            // This runs the build locally if pnpm is installed, 
-            // otherwise it falls back to Docker.
             local: {
               tryBundle(outputDir: string) {
                 try {
-                  // 1. Install and Build
-                  execSync('cd ../submodules/efsora-frontend && pnpm install && pnpm build', { stdio: 'inherit' });
-                  // 2. Copy the dist folder to the CDK staging area
-                  execSync(`cp -r ../submodules/efsora-frontend/dist/* ${outputDir}`, { stdio: 'inherit' });
+                  console.log('--- Starting Frontend Build ---');
+                  // 1. Run build in the absolute frontend path
+                  execSync(`cd ${frontendPath} && pnpm install && pnpm build`, { stdio: 'inherit' });
+              
+                  // 2. Copy the contents of the 'dist' folder into the outputDir provided by CDK
+                  // Note: Ensure your frontend build actually creates a 'dist' folder
+                  execSync(`cp -r ${frontendPath}/dist/* ${outputDir}`, { stdio: 'inherit' });
+              
+                  console.log('--- Frontend Build Complete ---');
                   return true;
                 } catch (e) {
-                  console.error('Local bundle failed, falling back to Docker', e);
+                  console.error('Build failed:', e);
                   return false;
                 }
               },
             },
           },
         }),
+
+        s3deploy.Source.jsonData('config.json', {
+          API_URL: `http://${props?.apiUrl}`
+        })
       ],
       destinationBucket: bucket,
     });
 
+    this.bucketWebsiteUrl = bucket.bucketWebsiteUrl;
+    
     // Output the website URL
     new cdk.CfnOutput(this, 'WebsiteURL', {
       value: bucket.bucketWebsiteUrl,
