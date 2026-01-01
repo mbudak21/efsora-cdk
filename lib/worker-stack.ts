@@ -5,6 +5,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as path from 'path';
 import { Construct } from 'constructs';
 
 interface WorkerStackProps extends cdk.StackProps {
@@ -36,7 +37,7 @@ export class WorkerStack extends cdk.Stack {
 
     // 3. Add Container (using your JSON config)
     const container = taskDefinition.addContainer('python-worker', {
-      image: ecs.ContainerImage.fromEcrRepository(repository, 'c86b46ef8329e3e63501426cf9b9cacae3679853'),
+      image: ecs.ContainerImage.fromAsset(path.join(__dirname, '../submodules/efsora-worker')),
       logging: ecs.LogDrivers.awsLogs({ streamPrefix: 'ecs', logGroup: new cdk.aws_logs.LogGroup(this, 'WorkerLogGroup', { logGroupName: '/ecs/efsora-worker', removalPolicy: cdk.RemovalPolicy.DESTROY }) }),
       environment: {
         AWS_REGION: this.region,
